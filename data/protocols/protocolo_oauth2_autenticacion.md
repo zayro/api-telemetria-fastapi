@@ -1,7 +1,7 @@
 # Protocolo de Autenticación, Autorización y Manejo de Tokens OAuth 2.0 y OIDC
 
 ## 1. Principio General
-Todos los endpoints protegidos bajo la ruta `/api/test` exigen validación de tokens JWT mediante el middleware de Traefik y propagación de headers contextuales (`x-auth-user`, `x-auth-email`, `x-auth-roles`).
+Todos los endpoints protegidos bajo la ruta `/api/fastapi` exigen validación de tokens JWT mediante el middleware de Traefik y propagación de headers contextuales (`x-auth-user`, `x-auth-email`, `x-auth-roles`).
 
 ## 2. Tipos de Tokens y Vigencias
 - **Access Token (JWT)**:

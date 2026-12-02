@@ -28,24 +28,24 @@ cierre se liberan incluso si el arranque falla a mitad.
 
 Las rutas de negocio conservan sus contratos:
 
-- `GET /api/test?delay_ms=100&fail=0`: respuesta `pong`; `delay_ms` acepta
+- `GET /api/fastapi?delay_ms=100&fail=0`: respuesta `pong`; `delay_ms` acepta
   valores de 0 a 2000 ms y `fail=1` genera un error simulado para probar
   trazas, logs y metricas.
-- `POST /api/test/items` con `{"name":"app"}`: crea un elemento en PostgreSQL,
+- `POST /api/fastapi/items` con `{"name":"app"}`: crea un elemento en PostgreSQL,
   invalida el cache y responde `201`.
-- `GET /api/test/items`: consulta los ultimos 20 elementos usando cache-aside
+- `GET /api/fastapi/items`: consulta los ultimos 20 elementos usando cache-aside
   en Redis, con TTL de 30 segundos.
-- `POST /api/test/events` con `{"name":"app"}`: registra el evento en la tabla
+- `POST /api/fastapi/events` con `{"name":"app"}`: registra el evento en la tabla
   `test_events` de PostgreSQL, lo publica en el topic Kafka configurado y
   responde `202` con `event_id`. Si la publicacion falla, el registro se elimina.
-- `GET /api/test/events`: lista los 20 eventos mas recientes.
-- `GET /api/test/events/{event_id}`: obtiene un evento (`404` si no existe;
+- `GET /api/fastapi/events`: lista los 20 eventos mas recientes.
+- `GET /api/fastapi/events/{event_id}`: obtiene un evento (`404` si no existe;
   `422` si el id no es un UUID).
-- `PUT /api/test/events/{event_id}` con `{"name":"nuevo"}`: actualiza el nombre
+- `PUT /api/fastapi/events/{event_id}` con `{"name":"nuevo"}`: actualiza el nombre
   y `updated_at`. No vuelve a publicar el mensaje.
-- `DELETE /api/test/events/{event_id}`: elimina el registro y responde `204`.
+- `DELETE /api/fastapi/events/{event_id}`: elimina el registro y responde `204`.
   Los mensajes ya publicados en Kafka no se retiran.
-- `POST /api/test/protocols/rag`: consulta RAG sobre el corpus de protocolos con integraciÃƒÂ³n al LLM de Google Gemini. Permite buscar fragmentos relevantes en los archivos de protocolos y generar una respuesta contextualizada y fundamentada.
+- `POST /api/fastapi/protocols/rag`: consulta RAG sobre el corpus de protocolos con integraciÃƒÂ³n al LLM de Google Gemini. Permite buscar fragmentos relevantes en los archivos de protocolos y generar una respuesta contextualizada y fundamentada.
   - Body de ejemplo:
     ```json
     {
@@ -57,7 +57,7 @@ Las rutas de negocio conservan sus contratos:
     }
     ```
   - Si `generate_answer: false`, realiza ÃƒÂºnicamente la recuperaciÃƒÂ³n semÃƒÂ¡ntica (RAG retrieval) sin invocar al LLM.
-- `POST /api/test/protocols/upload`: recibe un archivo multipart (`file`) y una
+- `POST /api/fastapi/protocols/upload`: recibe un archivo multipart (`file`) y una
   `category` opcional, extrae su contenido, lo divide en fragmentos, genera
   embeddings y lo indexa en el RAG. Formatos soportados: `.md`, `.markdown`,
   `.txt`, `.json`, `.csv`, `.html`, `.pdf`, `.png`, `.jpg`, `.jpeg`, `.webp`.
@@ -65,11 +65,11 @@ Las rutas de negocio conservan sus contratos:
     escaneados y las imÃƒÂ¡genes requieren `GEMINI_API_KEY` para transcribir o
     describir su contenido con visiÃƒÂ³n multimodal.
   - Re-subir un archivo reemplaza sus fragmentos anteriores.
-  - Ejemplo: `curl.exe -F "file=@manual.pdf" -F "category=seguridad" http://localhost:8000/api/test/protocols/upload`
+  - Ejemplo: `curl.exe -F "file=@manual.pdf" -F "category=seguridad" http://localhost:8000/api/fastapi/protocols/upload`
   - Respuestas de error: `413` archivo demasiado grande, `415` formato no
     soportado, `422` sin contenido indexable, `502` fallo de Gemini.
-- `GET /api/test/protocols`: lista todos los protocolos indexados en el corpus RAG (archivos en `data/protocols` y protocolos predeterminados).
-- `GET /api/test/protocols/{protocol_id}`: consulta los detalles completos y contenido de un protocolo especÃƒÂ­fico del corpus.
+- `GET /api/fastapi/protocols`: lista todos los protocolos indexados en el corpus RAG (archivos en `data/protocols` y protocolos predeterminados).
+- `GET /api/fastapi/protocols/{protocol_id}`: consulta los detalles completos y contenido de un protocolo especÃƒÂ­fico del corpus.
 - `GET /health/live`: comprueba que el proceso responde.
 - `GET /health/ready`: verifica PostgreSQL, Redis y Kafka; responde `503`
   si el servicio aun no termino de iniciar o alguna dependencia no esta lista.
@@ -113,6 +113,6 @@ Para validar el contenedor y el flujo integrado, desde la raiz del repositorio:
 ```powershell
 docker compose up -d --build test-fastapi-service
 docker compose ps test-fastapi-service
-curl.exe http://localhost:8000/api/test
-curl.exe http://localhost:8000/api/test/items
+curl.exe http://localhost:8000/api/fastapi
+curl.exe http://localhost:8000/api/fastapi/items
 ```

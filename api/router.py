@@ -77,7 +77,7 @@ def get_auth_context(request: Request) -> dict:
     }
 
 
-@router.get("/api/test/public")
+@router.get("/api/fastapi/public")
 async def test_public(request: Request):
     started = time.perf_counter()
     status = 200
@@ -95,10 +95,10 @@ async def test_public(request: Request):
             "auth": auth,
         }
     finally:
-        record_request(request.app.title, "/api/test/public", status, started)
+        record_request(request.app.title, "/api/fastapi/public", status, started)
 
 
-@router.get("/api/test")
+@router.get("/api/fastapi")
 async def test(
     request: Request,
     delay_ms: int = Query(100, ge=0, le=2000),
@@ -155,10 +155,10 @@ async def test(
                 "auth": auth,
             }
     finally:
-        record_request(request.app.title, "/api/test", status, started)
+        record_request(request.app.title, "/api/fastapi", status, started)
 
 
-@router.post("/api/test/items", status_code=201)
+@router.post("/api/fastapi/items", status_code=201)
 async def create_item(item: ItemIn, request: Request):
     started = time.perf_counter()
     status = 201
@@ -184,10 +184,10 @@ async def create_item(item: ItemIn, request: Request):
         status = 500
         raise
     finally:
-        record_request(request.app.title, "/api/test/items", status, started)
+        record_request(request.app.title, "/api/fastapi/items", status, started)
 
 
-@router.post("/api/test/events", status_code=202)
+@router.post("/api/fastapi/events", status_code=202)
 async def publish_event(event: EventIn, request: Request):
     started = time.perf_counter()
     status = 202
@@ -209,10 +209,10 @@ async def publish_event(event: EventIn, request: Request):
         status = 500
         raise
     finally:
-        record_request(request.app.title, "/api/test/events", status, started)
+        record_request(request.app.title, "/api/fastapi/events", status, started)
 
 
-@router.get("/api/test/events")
+@router.get("/api/fastapi/events")
 async def list_events(request: Request):
     started = time.perf_counter()
     status = 200
@@ -223,10 +223,10 @@ async def list_events(request: Request):
         status = 500
         raise
     finally:
-        record_request(request.app.title, "/api/test/events", status, started)
+        record_request(request.app.title, "/api/fastapi/events", status, started)
 
 
-@router.get("/api/test/events/{event_id}")
+@router.get("/api/fastapi/events/{event_id}")
 async def get_event(event_id: UUID, request: Request):
     started = time.perf_counter()
     status = 200
@@ -240,10 +240,10 @@ async def get_event(event_id: UUID, request: Request):
         status = 500
         raise
     finally:
-        record_request(request.app.title, "/api/test/events/{event_id}", status, started)
+        record_request(request.app.title, "/api/fastapi/events/{event_id}", status, started)
 
 
-@router.put("/api/test/events/{event_id}")
+@router.put("/api/fastapi/events/{event_id}")
 async def update_event(event_id: UUID, body: EventUpdate, request: Request):
     started = time.perf_counter()
     status = 200
@@ -260,10 +260,10 @@ async def update_event(event_id: UUID, body: EventUpdate, request: Request):
         status = 500
         raise
     finally:
-        record_request(request.app.title, "/api/test/events/{event_id}", status, started)
+        record_request(request.app.title, "/api/fastapi/events/{event_id}", status, started)
 
 
-@router.delete("/api/test/events/{event_id}", status_code=204)
+@router.delete("/api/fastapi/events/{event_id}", status_code=204)
 async def delete_event(event_id: UUID, request: Request):
     started = time.perf_counter()
     status = 204
@@ -278,10 +278,10 @@ async def delete_event(event_id: UUID, request: Request):
         status = 500
         raise
     finally:
-        record_request(request.app.title, "/api/test/events/{event_id}", status, started)
+        record_request(request.app.title, "/api/fastapi/events/{event_id}", status, started)
 
 
-@router.get("/api/test/items")
+@router.get("/api/fastapi/items")
 async def list_items(request: Request):
     started = time.perf_counter()
     status = 200
@@ -311,11 +311,11 @@ async def list_items(request: Request):
         status = 500
         raise
     finally:
-        record_request(request.app.title, "/api/test/items", status, started)
+        record_request(request.app.title, "/api/fastapi/items", status, started)
 
 
 @router.post(
-    "/api/test/protocols/rag",
+    "/api/fastapi/protocols/rag",
     response_model=ProtocolRAGOut,
     summary="Buscar en corpus de protocolos y generar respuesta con RAG + Gemini LLM",
 )
@@ -382,11 +382,11 @@ async def query_protocols_rag(body: ProtocolRAGIn, request: Request):
         status = 500
         raise
     finally:
-        record_request(request.app.title, "/api/test/protocols/rag", status, started)
+        record_request(request.app.title, "/api/fastapi/protocols/rag", status, started)
 
 
 @router.post(
-    "/api/test/protocols/upload",
+    "/api/fastapi/protocols/upload",
     response_model=IngestResponse,
     summary="Subir y vectorizar archivos de protocolos (PDF, imágenes, markdown, texto)",
 )
@@ -496,12 +496,12 @@ async def upload_protocol_file(
         )
     finally:
         record_request(
-            request.app.title, "/api/test/protocols/upload", status, started
+            request.app.title, "/api/fastapi/protocols/upload", status, started
         )
 
 
 @router.get(
-    "/api/test/protocols",
+    "/api/fastapi/protocols",
     summary="Listar protocolos disponibles en el corpus RAG",
 )
 async def list_protocols(request: Request):
@@ -528,11 +528,11 @@ async def list_protocols(request: Request):
         status = 500
         raise
     finally:
-        record_request(request.app.title, "/api/test/protocols", status, started)
+        record_request(request.app.title, "/api/fastapi/protocols", status, started)
 
 
 @router.get(
-    "/api/test/protocols/{protocol_id}",
+    "/api/fastapi/protocols/{protocol_id}",
     summary="Consultar un protocolo específico del corpus por su ID",
 )
 async def get_protocol(protocol_id: str, request: Request):
@@ -563,5 +563,5 @@ async def get_protocol(protocol_id: str, request: Request):
         raise
     finally:
         record_request(
-            request.app.title, f"/api/test/protocols/{protocol_id}", status, started
+            request.app.title, f"/api/fastapi/protocols/{protocol_id}", status, started
         )
