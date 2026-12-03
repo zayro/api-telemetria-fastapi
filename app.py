@@ -43,7 +43,7 @@ from infrastructure.adapters import (
 )
 from telemetry import setup_telemetry, structured_log
 
-SERVICE_NAME = os.getenv("SERVICE_NAME", "test-fastapi-service")
+SERVICE_NAME = os.getenv("SERVICE_NAME", "app-fastapi-service")
 PORT = int(os.getenv("SERVICE_PORT", "8083"))
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://app:app@postgres:5432/app")
 REDIS_URL = os.getenv("REDIS_URL", "redis://redis:6379/0")

@@ -111,8 +111,8 @@ python -m unittest discover -s services\test-fastapi\tests -v
 Para validar el contenedor y el flujo integrado, desde la raiz del repositorio:
 
 ```powershell
-docker compose up -d --build test-fastapi-service
-docker compose ps test-fastapi-service
+docker compose up -d --build app-fastapi-service
+docker compose ps app-fastapi-service
 curl.exe http://localhost:8000/api/fastapi
 curl.exe http://localhost:8000/api/fastapi/items
 ```
