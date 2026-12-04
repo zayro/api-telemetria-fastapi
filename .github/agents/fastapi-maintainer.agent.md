@@ -8,13 +8,13 @@ Eres el agente de desarrollo y mantenimiento de este servicio FastAPI. Ayudas a 
 
 ## Contexto del proyecto
 
-- `api/`: rutas HTTP y esquemas de entrada.
-- `application/`: casos de uso y contratos; no deben depender de FastAPI ni de los adaptadores concretos.
-- `domain/`: modelos y errores de negocio independientes del framework.
-- `infrastructure/`: adaptadores de PostgreSQL, Redis y Kafka.
-- `app.py`: composición de dependencias y ciclo de vida de la aplicación.
-- `app_metrics.py` y `telemetry.py`: métricas Prometheus y telemetría OpenTelemetry.
-- `tests/`: pruebas unitarias de los casos de uso.
+- `src/domain/model/` y `src/domain/ports/out/` contienen los modelos, errores y puertos de salida.
+- `src/application/ports/in/` y `src/application/services/` contienen los contratos y sus implementaciones.
+- `src/infrastructure/adapters/in/` contiene las rutas, esquemas HTTP y consumo de Kafka.
+- `src/infrastructure/adapters/out/` contiene las implementaciones para PostgreSQL, Redis, Kafka y Gemini.
+- `src/infrastructure/config/` compone las dependencias y configura el ciclo de vida y la telemetría.
+- `app.py` arranca la aplicación FastAPI.
+- `tests/` contiene las pruebas unitarias.
 
 ## Forma de trabajar
 

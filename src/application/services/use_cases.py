@@ -2,9 +2,23 @@ import asyncio
 import hashlib
 import re
 import uuid
-from dataclasses import dataclass
 
-from application.ports import (
+from src.domain.model.errors import (
+    DocumentExtractionError,
+    EmbeddingServiceError,
+    EventNotFound,
+    FileTooLargeError,
+    ProtocolNotFound,
+)
+from src.domain.model.models import (
+    Event,
+    IngestResult,
+    Item,
+    ItemsResult,
+    ProtocolDocument,
+    RAGAnswer,
+)
+from src.domain.ports.out.ports import (
     DocumentExtractor,
     EmbeddingService,
     EventPublisher,
@@ -14,23 +28,9 @@ from application.ports import (
     LLMService,
     ProtocolRetriever,
 )
-from domain.errors import (
-    DocumentExtractionError,
-    EmbeddingServiceError,
-    EventNotFound,
-    FileTooLargeError,
-    ProtocolNotFound,
-)
-from domain.models import Event, IngestResult, Item, ProtocolDocument, RAGAnswer
 
 CACHE_TTL_SECONDS = 30
 ITEMS_LIMIT = 20
-
-
-@dataclass(frozen=True)
-class ItemsResult:
-    source: str
-    items: list[Item]
 
 
 class SimulateTest:

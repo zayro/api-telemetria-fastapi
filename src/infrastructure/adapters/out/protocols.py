@@ -7,261 +7,30 @@ import io
 import json
 import logging
 import math
-import os
 import re
 import zlib
-from contextlib import contextmanager, nullcontext
+from contextlib import nullcontext
 from dataclasses import replace
-from datetime import datetime
 from pathlib import Path
 
 try:
-    from opentelemetry import propagate, trace
+    from opentelemetry import trace
 except ImportError:
-    propagate = None
     trace = None
 
-try:
-    from psycopg_pool import AsyncConnectionPool
-except ImportError:
-    AsyncConnectionPool = None
-
-try:
-    from redis.asyncio import Redis
-except ImportError:
-    Redis = None
-
-from domain.errors import (
+from src.domain.model.errors import (
     DocumentExtractionError,
     EmbeddingServiceError,
     GeminiServiceError,
     UnsupportedFileTypeError,
 )
-from domain.models import (
-    Event,
-    Item,
-    ProtocolDocument,
-    ProtocolSearchResult,
-)
+from src.domain.model.models import ProtocolDocument, ProtocolSearchResult
+
 try:
-    from telemetry import structured_log
+    from src.infrastructure.config.telemetry import structured_log
 except (ImportError, ModuleNotFoundError):
     def structured_log(*args, **kwargs):
         pass
-
-
-CACHE_KEY = "test:items"
-
-
-@contextmanager
-def logged_db_write(logger: logging.Logger, table: str, operation: str, **fields):
-    """Registra db_write_ok / db_write_failed (con trace_id) para escrituras en Postgres."""
-    span = trace.get_current_span()
-    span.set_attribute("db.sql.table", table)
-    span.set_attribute("db.operation", operation)
-    try:
-        yield
-    except Exception as exc:
-        structured_log(
-            logger,
-            "db_write_failed",
-            level=logging.ERROR,
-            table=table,
-            operation=operation,
-            error_type=type(exc).__name__,
-            error=str(exc),
-            **fields,
-        )
-        raise
-    structured_log(logger, "db_write_ok", table=table, operation=operation, **fields)
-
-
-class PostgresItemsRepository:
-    def __init__(self, pool: AsyncConnectionPool, tracer: trace.Tracer, logger: logging.Logger):
-        self._pool = pool
-        self._tracer = tracer
-        self._logger = logger
-
-    async def create(self, name: str) -> Item:
-        with self._tracer.start_as_current_span("test.db_insert") as span:
-            span.set_attribute("db.system", "postgresql")
-            with logged_db_write(self._logger, "test_items", "INSERT"):
-                async with self._pool.connection() as conn:
-                    cursor = await conn.execute(
-                        "INSERT INTO test_items (name) VALUES (%s) "
-                        "RETURNING id, name, created_at",
-                        (name,),
-                    )
-                    row = await cursor.fetchone()
-        return Item(id=row[0], name=row[1], created_at=row[2])
-
-    async def list_recent(self, limit: int) -> list[Item]:
-        with self._tracer.start_as_current_span("test.db_select") as span:
-            span.set_attribute("db.system", "postgresql")
-            async with self._pool.connection() as conn:
-                cursor = await conn.execute(
-                    "SELECT id, name, created_at FROM test_items "
-                    "ORDER BY id DESC LIMIT %s",
-                    (limit,),
-                )
-                rows = await cursor.fetchall()
-        return [Item(id=row[0], name=row[1], created_at=row[2]) for row in rows]
-
-
-class PostgresEventsRepository:
-    _COLUMNS = "event_id, name, created_at, updated_at"
-
-    def __init__(self, pool: AsyncConnectionPool, tracer: trace.Tracer, logger: logging.Logger):
-        self._pool = pool
-        self._tracer = tracer
-        self._logger = logger
-
-    @staticmethod
-    def _to_event(row) -> Event:
-        return Event(
-            event_id=str(row[0]), name=row[1], created_at=row[2], updated_at=row[3]
-        )
-
-    async def _fetch(self, span_name: str, query: str, params=(), write=None):
-        """`write=(operation, event_id)` activa el log de escritura para INSERT/UPDATE/DELETE."""
-        with self._tracer.start_as_current_span(span_name) as span:
-            span.set_attribute("db.system", "postgresql")
-            if write is None:
-                return await self._execute(query, params)
-            operation, event_id = write
-            with logged_db_write(self._logger, "test_events", operation, event_id=event_id):
-                return await self._execute(query, params)
-
-    async def _execute(self, query: str, params):
-        async with self._pool.connection() as conn:
-            cursor = await conn.execute(query, params)
-            return await cursor.fetchall()
-
-    async def create(self, event: Event) -> Event:
-        rows = await self._fetch(
-            "test.db_insert_event",
-            "INSERT INTO test_events (event_id, name) VALUES (%s, %s) "
-            f"RETURNING {self._COLUMNS}",
-            (event.event_id, event.name),
-            write=("INSERT", event.event_id),
-        )
-        return self._to_event(rows[0])
-
-    async def get(self, event_id: str) -> Event | None:
-        rows = await self._fetch(
-            "test.db_select_event",
-            f"SELECT {self._COLUMNS} FROM test_events WHERE event_id = %s",
-            (event_id,),
-        )
-        return self._to_event(rows[0]) if rows else None
-
-    async def list_recent(self, limit: int) -> list[Event]:
-        rows = await self._fetch(
-            "test.db_select_events",
-            f"SELECT {self._COLUMNS} FROM test_events "
-            "ORDER BY created_at DESC LIMIT %s",
-            (limit,),
-        )
-        return [self._to_event(row) for row in rows]
-
-    async def update(self, event_id: str, name: str) -> Event | None:
-        rows = await self._fetch(
-            "test.db_update_event",
-            "UPDATE test_events SET name = %s, updated_at = now() "
-            f"WHERE event_id = %s RETURNING {self._COLUMNS}",
-            (name, event_id),
-            write=("UPDATE", event_id),
-        )
-        return self._to_event(rows[0]) if rows else None
-
-    async def delete(self, event_id: str) -> bool:
-        rows = await self._fetch(
-            "test.db_delete_event",
-            "DELETE FROM test_events WHERE event_id = %s RETURNING event_id",
-            (event_id,),
-            write=("DELETE", event_id),
-        )
-        return bool(rows)
-
-
-class RedisItemsCache:
-    def __init__(self, client: Redis, tracer: trace.Tracer):
-        self._client = client
-        self._tracer = tracer
-
-    async def get(self) -> list[Item] | None:
-        with self._tracer.start_as_current_span("test.cache_lookup") as span:
-            span.set_attribute("db.system", "redis")
-            cached = await self._client.get(CACHE_KEY)
-        if cached is None:
-            return None
-        values = json.loads(cached)
-        return [
-            Item(
-                id=value["id"],
-                name=value["name"],
-                created_at=datetime.fromisoformat(value["created_at"]),
-            )
-            for value in values
-        ]
-
-    async def set(self, items: list[Item], ttl_seconds: int) -> None:
-        payload = json.dumps(
-            [
-                {
-                    "id": item.id,
-                    "name": item.name,
-                    "created_at": item.created_at.isoformat(),
-                }
-                for item in items
-            ],
-            separators=(",", ":"),
-        )
-        await self._client.set(CACHE_KEY, payload, ex=ttl_seconds)
-
-    async def invalidate(self) -> None:
-        await self._client.delete(CACHE_KEY)
-
-
-class KafkaEventPublisher:
-    def __init__(
-        self,
-        producer,
-        topic: str,
-        tracer: trace.Tracer,
-    ):
-        self._producer = producer
-        self._topic = topic
-        self._tracer = tracer
-
-    async def publish(self, event: Event) -> None:
-        from app_metrics import PUBLISHED, PUBLISH_DURATION
-
-        payload = json.dumps(
-            {"event_id": event.event_id, "name": event.name},
-            separators=(",", ":"),
-        ).encode()
-        with self._tracer.start_as_current_span(
-            "test.kafka_publish", kind=trace.SpanKind.PRODUCER
-        ) as span:
-            span.set_attribute("messaging.system", "kafka")
-            span.set_attribute("messaging.destination.name", self._topic)
-            span.set_attribute("messaging.operation.type", "send")
-            span.set_attribute("messaging.message.id", event.event_id)
-            headers = {}
-            propagate.inject(headers)
-            with PUBLISH_DURATION.labels(self._topic).time():
-                try:
-                    await self._producer.send_and_wait(
-                        self._topic,
-                        value=payload,
-                        key=event.event_id.encode(),
-                        headers=[(key, value.encode()) for key, value in headers.items()],
-                    )
-                    PUBLISHED.labels(self._topic, "success").inc()
-                except Exception:
-                    PUBLISHED.labels(self._topic, "error").inc()
-                    raise
 
 
 def _tokenize(text: str) -> list[str]:
@@ -863,134 +632,6 @@ class GeminiEmbeddingAdapter:
                 vec[n_hash % dimension] += 0.5 * (1.0 if (n_hash & 1) else -1.0)
 
         return self._normalize(vec)
-
-
-class PostgresProtocolIndexRepository:
-    """Persiste el índice RAG en PostgreSQL con embeddings JSONB.
-
-    No requiere la extensión pgvector; la búsqueda se hace en memoria. Cuando
-    el corpus crezca conviene migrar la columna ``embedding`` a ``vector`` y
-    usar un índice ANN.
-    """
-
-    _COLUMNS = (
-        "id, title, content, source_file, category, doc_type, metadata, embedding"
-    )
-
-    def __init__(
-        self,
-        pool: AsyncConnectionPool,
-        tracer: trace.Tracer | None = None,
-        logger: logging.Logger | None = None,
-    ):
-        self._pool = pool
-        self._tracer = tracer
-        self._logger = logger
-
-    async def ensure_schema(self) -> None:
-        async with self._pool.connection() as conn:
-            await conn.execute(
-                "CREATE TABLE IF NOT EXISTS protocol_chunks ("
-                "id TEXT PRIMARY KEY, "
-                "title TEXT NOT NULL, "
-                "content TEXT NOT NULL, "
-                "source_file TEXT NOT NULL, "
-                "category TEXT NOT NULL DEFAULT 'general', "
-                "doc_type TEXT NOT NULL DEFAULT 'text', "
-                "metadata JSONB NOT NULL DEFAULT '{}'::jsonb, "
-                "embedding JSONB, "
-                "updated_at TIMESTAMPTZ NOT NULL DEFAULT now())"
-            )
-            await conn.execute(
-                "CREATE INDEX IF NOT EXISTS protocol_chunks_source_idx "
-                "ON protocol_chunks (source_file)"
-            )
-
-    async def load_all(self) -> list[ProtocolDocument]:
-        span_ctx = (
-            self._tracer.start_as_current_span("test.protocol_index_load")
-            if self._tracer
-            else nullcontext()
-        )
-        with span_ctx as span:
-            if span and hasattr(span, "set_attribute"):
-                span.set_attribute("db.system", "postgresql")
-                span.set_attribute("db.operation", "SELECT")
-                span.set_attribute("db.sql.table", "protocol_chunks")
-            async with self._pool.connection() as conn:
-                cursor = await conn.execute(
-                    f"SELECT {self._COLUMNS} FROM protocol_chunks ORDER BY id"
-                )
-                rows = await cursor.fetchall()
-
-        documents = []
-        for row in rows:
-            embedding = row[7]
-            documents.append(
-                ProtocolDocument(
-                    id=row[0],
-                    title=row[1],
-                    content=row[2],
-                    source_file=row[3],
-                    category=row[4],
-                    doc_type=row[5],
-                    metadata=row[6] or {},
-                    embedding=tuple(embedding) if embedding else None,
-                )
-            )
-        return documents
-
-    async def save_documents(self, documents: list[ProtocolDocument]) -> None:
-        if not documents:
-            return
-        async with self._pool.connection() as conn:
-            await self._insert(conn, documents)
-
-    async def replace_documents(
-        self, source_file: str, documents: list[ProtocolDocument]
-    ) -> None:
-        async with self._pool.connection() as conn:
-            await conn.execute(
-                "DELETE FROM protocol_chunks WHERE source_file = %s",
-                (source_file,),
-            )
-            await self._insert(conn, documents)
-
-    async def _insert(self, conn, documents: list[ProtocolDocument]) -> None:
-        rows = [
-            (
-                document.id,
-                document.title,
-                document.content,
-                document.source_file,
-                document.category,
-                document.doc_type,
-                self._jsonb(document.metadata),
-                self._jsonb(list(document.embedding)) if document.embedding else None,
-            )
-            for document in documents
-        ]
-        async with conn.cursor() as cursor:
-            await cursor.executemany(
-                "INSERT INTO protocol_chunks "
-                f"({self._COLUMNS}) VALUES (%s, %s, %s, %s, %s, %s, %s, %s) "
-                "ON CONFLICT (id) DO UPDATE SET "
-                "title = EXCLUDED.title, "
-                "content = EXCLUDED.content, "
-                "source_file = EXCLUDED.source_file, "
-                "category = EXCLUDED.category, "
-                "doc_type = EXCLUDED.doc_type, "
-                "metadata = EXCLUDED.metadata, "
-                "embedding = EXCLUDED.embedding, "
-                "updated_at = now()",
-                rows,
-            )
-
-    @staticmethod
-    def _jsonb(value):
-        from psycopg.types.json import Jsonb
-
-        return Jsonb(value)
 
 
 class CorpusProtocolRetriever:
@@ -1633,4 +1274,3 @@ class GeminiLLMAdapter:
             return generated_text.strip()
         except json.JSONDecodeError as exc:
             raise GeminiServiceError(f"Respuesta JSON inválida de Gemini: {exc}")
-

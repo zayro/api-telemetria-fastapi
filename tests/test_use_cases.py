@@ -2,7 +2,7 @@ import unittest
 from dataclasses import replace
 from datetime import datetime, timezone
 
-from application.use_cases import (
+from src.application.services.use_cases import (
     CreateItem,
     DeleteEvent,
     GetEvent,
@@ -16,7 +16,7 @@ from application.use_cases import (
     UpdateEvent,
     _chunk_text,
 )
-from domain.errors import (
+from src.domain.model.errors import (
     DocumentExtractionError,
     EmbeddingServiceError,
     EventNotFound,
@@ -24,7 +24,7 @@ from domain.errors import (
     GeminiServiceError,
     ProtocolNotFound,
 )
-from domain.models import Item, ProtocolDocument, ProtocolSearchResult
+from src.domain.model.models import Item, ProtocolDocument, ProtocolSearchResult
 
 
 class FakeRepository:

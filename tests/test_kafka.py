@@ -7,8 +7,8 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 from opentelemetry.propagate import set_global_textmap
 
-from domain.models import Event
-from infrastructure.adapters import KafkaEventPublisher
+from src.domain.model.models import Event
+from src.infrastructure.adapters.out.kafka import KafkaEventPublisher
 
 
 class KafkaPublisherTests(unittest.IsolatedAsyncioTestCase):

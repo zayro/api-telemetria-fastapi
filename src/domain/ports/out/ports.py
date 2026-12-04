@@ -1,6 +1,6 @@
 from typing import Protocol
 
-from domain.models import (
+from src.domain.model.models import (
     Event,
     Item,
     ProtocolDocument,

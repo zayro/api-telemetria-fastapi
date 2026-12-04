@@ -50,3 +50,8 @@ class IngestResult:
     chunks_count: int
     protocol_ids: list[str]
 
+
+@dataclass(frozen=True)
+class ItemsResult:
+    source: str
+    items: list[Item]

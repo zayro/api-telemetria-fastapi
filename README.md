@@ -6,23 +6,23 @@ Traefik; dentro de Docker escucha en el puerto `8083`.
 
 ## Arquitectura
 
-La implementacion separa el transporte HTTP de las reglas de aplicacion y de
-los detalles de infraestructura:
+El código de producción se organiza bajo `src/`.
 
-- `api/`: rutas FastAPI y validacion de los cuerpos de entrada.
-- `application/`: casos de uso y contratos (puertos) requeridos por la
-  aplicacion; no dependen de FastAPI, PostgreSQL, Redis ni Kafka.
-- `domain/`: modelos de negocio independientes del framework.
-- `infrastructure/`: adaptadores concretos para PostgreSQL, Redis y Kafka.
-- `app.py`: composition root; configura telemetria, recursos, dependencias y
-  ciclo de vida del servicio.
-- `app_metrics.py` y `telemetry.py`: metricas Prometheus y telemetria
-  OpenTelemetry.
+- `src/domain/model/` contiene los modelos y errores de negocio.
+- `src/domain/ports/out/` define los contratos de repositorios, mensajería,
+  caché y servicios externos.
+- `src/application/ports/in/` define los contratos de los casos de uso.
+- `src/application/services/` implementa los casos de uso y utiliza los
+  puertos de salida.
+- `src/infrastructure/adapters/in/` contiene las rutas y los esquemas HTTP de
+  FastAPI y el consumidor de Kafka.
+- `src/infrastructure/adapters/out/` contiene los adaptadores de PostgreSQL,
+  Redis, publicación en Kafka y procesamiento de protocolos con Gemini.
+- `src/infrastructure/config/` compone las dependencias, administra el ciclo
+  de vida de los recursos y configura OpenTelemetry y Prometheus.
 
-El flujo de dependencias apunta hacia el centro: la API invoca casos de uso,
-los casos de uso dependen de contratos y la infraestructura implementa esos
-contratos. Durante el inicio se crean el pool y las conexiones; durante el
-cierre se liberan incluso si el arranque falla a mitad.
+`app.py` conserva el punto de entrada `app:app` para Uvicorn. Docker lo
+ejecuta con `python app.py`.
 
 ## Endpoints
 
@@ -104,8 +104,7 @@ Las pruebas unitarias de casos de uso no requieren levantar las dependencias
 externas:
 
 ```powershell
-$env:PYTHONPATH = "services\test-fastapi"
-python -m unittest discover -s services\test-fastapi\tests -v
+python -m unittest discover -s tests -v
 ```
 
 Para validar el contenedor y el flujo integrado, desde la raiz del repositorio:

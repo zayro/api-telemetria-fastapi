@@ -7,7 +7,7 @@ from fastapi import APIRouter, File, Form, Query, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 from opentelemetry import trace
 
-from api.schemas import (
+from .schemas import (
     EventIn,
     EventUpdate,
     IngestResponse,
@@ -17,8 +17,8 @@ from api.schemas import (
     ProtocolRAGOut,
     ProtocolSourceOut,
 )
-from app_metrics import record_request
-from domain.errors import (
+from src.infrastructure.config.metrics import record_request
+from src.domain.model.errors import (
     DocumentExtractionError,
     EmbeddingServiceError,
     EventNotFound,
@@ -27,8 +27,8 @@ from domain.errors import (
     ProtocolNotFound,
     UnsupportedFileTypeError,
 )
-from domain.models import Event
-from telemetry import structured_log
+from src.domain.model.models import Event
+from src.infrastructure.config.telemetry import structured_log
 
 router = APIRouter()
 
@@ -108,7 +108,7 @@ async def test(
     status = 200
     auth = get_auth_context(request)
     try:
-        with trace.get_tracer(__name__).start_as_current_span(
+        with trace.get_tracer("api.router").start_as_current_span(
             "test.business_logic"
         ) as span:
             span.set_attribute("app.delay_ms", delay_ms)

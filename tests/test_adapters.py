@@ -2,10 +2,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from domain.errors import DocumentExtractionError, UnsupportedFileTypeError
-from domain.models import ProtocolDocument
+from src.domain.model.errors import DocumentExtractionError, UnsupportedFileTypeError
+from src.domain.model.models import ProtocolDocument
 
-from infrastructure.adapters import (
+from src.infrastructure.adapters.out.protocols import (
     CorpusProtocolRetriever,
     GeminiEmbeddingAdapter,
     MultimodalDocumentExtractor,
