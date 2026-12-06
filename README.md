@@ -26,8 +26,9 @@ ejecuta con `python app.py`.
 
 ## Endpoints
 
-Las rutas de negocio conservan sus contratos:
+Las rutas de negocio conservan sus contratos (salvo las rutas públicas indicadas, el resto requiere `Authorization: Bearer <token>` validado por Traefik):
 
+- `GET /api/fastapi/public`, `GET /api/fastapi/docs`, `GET /api/fastapi/openapi.json`: rutas públicas sin JWT (estado público y documentación OpenAPI/Swagger).
 - `GET /api/fastapi?delay_ms=100&fail=0`: respuesta `pong`; `delay_ms` acepta
   valores de 0 a 2000 ms y `fail=1` genera un error simulado para probar
   trazas, logs y metricas.
@@ -45,31 +46,31 @@ Las rutas de negocio conservan sus contratos:
   y `updated_at`. No vuelve a publicar el mensaje.
 - `DELETE /api/fastapi/events/{event_id}`: elimina el registro y responde `204`.
   Los mensajes ya publicados en Kafka no se retiran.
-- `POST /api/fastapi/protocols/rag`: consulta RAG sobre el corpus de protocolos con integraciÃƒÂ³n al LLM de Google Gemini. Permite buscar fragmentos relevantes en los archivos de protocolos y generar una respuesta contextualizada y fundamentada.
+- `POST /api/fastapi/protocols/rag`: consulta RAG sobre el corpus de protocolos con integración al LLM de Google Gemini. Permite buscar fragmentos relevantes en los archivos de protocolos y generar una respuesta contextualizada y fundamentada.
   - Body de ejemplo:
     ```json
     {
-      "query": "Ã‚Â¿CuÃƒÂ¡les son los pasos obligatorios ante una fuga de datos segÃƒÂºn el protocolo?",
+      "query": "¿Cuáles son los pasos obligatorios ante una fuga de datos según el protocolo?",
       "top_k": 3,
       "category": "seguridad",
       "generate_answer": true,
       "temperature": 0.2
     }
     ```
-  - Si `generate_answer: false`, realiza ÃƒÂºnicamente la recuperaciÃƒÂ³n semÃƒÂ¡ntica (RAG retrieval) sin invocar al LLM.
+  - Si `generate_answer: false`, realiza únicamente la recuperación semántica (RAG retrieval) sin invocar al LLM.
 - `POST /api/fastapi/protocols/upload`: recibe un archivo multipart (`file`) y una
   `category` opcional, extrae su contenido, lo divide en fragmentos, genera
   embeddings y lo indexa en el RAG. Formatos soportados: `.md`, `.markdown`,
   `.txt`, `.json`, `.csv`, `.html`, `.pdf`, `.png`, `.jpg`, `.jpeg`, `.webp`.
   - Los PDF con capa de texto se procesan localmente con `pypdf`. Los PDF
-    escaneados y las imÃƒÂ¡genes requieren `GEMINI_API_KEY` para transcribir o
-    describir su contenido con visiÃƒÂ³n multimodal.
+    escaneados y las imágenes requieren `GEMINI_API_KEY` para transcribir o
+    describir su contenido con visión multimodal.
   - Re-subir un archivo reemplaza sus fragmentos anteriores.
-  - Ejemplo: `curl.exe -F "file=@manual.pdf" -F "category=seguridad" http://localhost:8000/api/fastapi/protocols/upload`
+  - Ejemplo: `curl.exe -H "Authorization: Bearer $token" -F "file=@manual.pdf" -F "category=seguridad" http://localhost:8000/api/fastapi/protocols/upload`
   - Respuestas de error: `413` archivo demasiado grande, `415` formato no
     soportado, `422` sin contenido indexable, `502` fallo de Gemini.
 - `GET /api/fastapi/protocols`: lista todos los protocolos indexados en el corpus RAG (archivos en `data/protocols` y protocolos predeterminados).
-- `GET /api/fastapi/protocols/{protocol_id}`: consulta los detalles completos y contenido de un protocolo especÃƒÂ­fico del corpus.
+- `GET /api/fastapi/protocols/{protocol_id}`: consulta los detalles completos y contenido de un protocolo específico del corpus.
 - `GET /health/live`: comprueba que el proceso responde.
 - `GET /health/ready`: verifica PostgreSQL, Redis y Kafka; responde `503`
   si el servicio aun no termino de iniciar o alguna dependencia no esta lista.
@@ -91,27 +92,29 @@ El servicio acepta estas variables de entorno: `SERVICE_NAME`,
 valores de conexion apuntan a los nombres de servicio de la red Docker.
 El consumidor Kafka esta deshabilitado por defecto. Para activarlo, define `KAFKA_CONSUMER_ENABLED=true` y opcionalmente ajusta `KAFKA_CONSUMER_GROUP_ID` y `KAFKA_CONSUMER_TOPICS` (CSV).
 
-El ÃƒÂ­ndice vectorial se persiste en la tabla `protocol_chunks` de PostgreSQL
-(embeddings en JSONB, sin requerir la extensiÃƒÂ³n pgvector). Al arrancar se
-recupera el ÃƒÂ­ndice existente y se agregan o actualizan los archivos del corpus
+El índice vectorial se persiste en la tabla `protocol_chunks` de PostgreSQL
+(embeddings en JSONB, sin requerir la extensión pgvector). Al arrancar se
+recupera el índice existente y se agregan o actualizan los archivos del corpus
 que hayan cambiado. Si no hay `GEMINI_API_KEY`, se usa un embedding local
 determinista de 128 dimensiones para desarrollo; al configurar la clave, los
-documentos se re-vectorizan automÃƒÂ¡ticamente con Gemini.
+documentos se re-vectorizan automáticamente con Gemini.
 
 ## Pruebas
 
 Las pruebas unitarias de casos de uso no requieren levantar las dependencias
-externas:
+externas (ejecutar desde esta carpeta):
 
 ```powershell
 python -m unittest discover -s tests -v
 ```
 
-Para validar el contenedor y el flujo integrado, desde la raiz del repositorio:
+Para validar el contenedor y el flujo integrado, desde la raiz del repositorio de infraestructura:
 
 ```powershell
 docker compose up -d --build app-fastapi-service
 docker compose ps app-fastapi-service
-curl.exe http://localhost:8000/api/fastapi
-curl.exe http://localhost:8000/api/fastapi/items
+curl.exe http://localhost:8000/api/fastapi/public
+$token = python scripts/jwt_tool.py generate --sub app-admin --roles admin,user
+curl.exe -H "Authorization: Bearer $token" http://localhost:8000/api/fastapi
+curl.exe -H "Authorization: Bearer $token" http://localhost:8000/api/fastapi/items
 ```
